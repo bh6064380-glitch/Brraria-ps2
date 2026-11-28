@@ -11,15 +11,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Preparar arquivos
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          mkdir -p source
+          unzip -o Brraria_PS2_GitHub_Actions.zip -d source
+          MAKEFILE=$(find source -type f -name Makefile -print -quit)
+          test -n "$MAKEFILE"
+
       - name: Compilar
         run: |
+          MAKEFILE=$(find source -type f -name Makefile -print -quit)
+          SOURCE_DIR=$(dirname "$MAKEFILE")
           docker run --rm \
-            -v "$PWD:/src" \
-            -w /src \
+            -v "$PWD:/work" \
+            -w "/work/$SOURCE_DIR" \
             ghcr.io/ps2dev/ps2dev:latest \
-            sh -lc 'make'
+            sh -lc 'apk add --no-cache make && make'
 
-          ELF=$(find . -type f -iname '*.elf' -print -quit)
+      - name: Procurar ELF
+        run: |
+          ELF=$(find source -type f -iname '*.elf' -print -quit)
           test -n "$ELF"
           cp "$ELF" Brraria.ELF
 
