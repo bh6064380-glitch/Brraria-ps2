@@ -8,36 +8,70 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Baixar repositório
+        uses: actions/checkout@v4
 
       - name: Preparar arquivos
         run: |
           sudo apt-get update
-          sudo apt-get install -y unzip
+          sudo apt-get install -y unzip genisoimage
           mkdir -p source
           unzip -o Brraria_PS2_GitHub_Actions.zip -d source
           MAKEFILE=$(find source -type f -name Makefile -print -quit)
           test -n "$MAKEFILE"
 
-      - name: Compilar
+      - name: Compilar jogo para PS2
         run: |
           MAKEFILE=$(find source -type f -name Makefile -print -quit)
           SOURCE_DIR=$(dirname "$MAKEFILE")
+
           docker run --rm \
             -v "$PWD:/work" \
             -w "/work/$SOURCE_DIR" \
             ghcr.io/ps2dev/ps2dev:latest \
-            sh -lc 'apk add --no-cache make && make'
+            sh -c 'make'
 
-      - name: Procurar ELF
+      - name: Verificar ELF
         run: |
           ELF=$(find source -type f -iname '*.elf' -print -quit)
           test -n "$ELF"
           cp "$ELF" Brraria.ELF
 
-      - uses: actions/upload-artifact@v4
+      - name: Montar arquivos da ISO
+        run: |
+          mkdir -p iso
+          cp Brraria.ELF iso/Brraria.ELF
+
+          cat > iso/SYSTEM.CNF <<'EOF'
+          BOOT2 = cdrom0:\Brraria.ELF;1
+          VER = 1.00
+          VMODE = NTSC
+          EOF
+
+          SOURCE_DIR=$(dirname "$(find source -type f -name Makefile -print -quit)")
+          if [ -d "$SOURCE_DIR/assets" ]; then
+            cp -R "$SOURCE_DIR/assets" iso/assets
+          fi
+
+      - name: Criar ISO
+        run: |
+          genisoimage -o Brraria.iso \
+            -V BRRARIA \
+            -sysid PLAYSTATION \
+            -iso-level 2 \
+            -l \
+            -allow-lowercase \
+            -relaxed-filenames \
+            iso
+
+      - name: Disponibilizar arquivos
+        uses: actions/upload-artifact@v4
         with:
           name: Brraria-PS2
-          path: Brraria.ELF
-          
+          path: |
+            Brraria.iso
+            Brraria.ELF
+
+            
